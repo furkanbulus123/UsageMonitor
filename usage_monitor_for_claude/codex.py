@@ -75,11 +75,13 @@ def entries(limits: dict) -> list[dict]:
         if minutes not in (300, 10080):
             continue
         label = '5 hours' if minutes == 300 else '1 week'
+        sections = 5 if minutes == 300 else 7
         reset = window.get('resetsAt')
         iso = datetime.fromtimestamp(reset, timezone.utc).isoformat() if reset else ''
         bars.append(dict(key='five_hour' if minutes == 300 else 'seven_day', label=label, pct_text=f'{pct:.0f}%',
                          fill_pct=max(0, min(1, pct / 100)), warn=pct >= 100,
-                         reset_at=iso, reset_text='', dividers=[], marker_rel=None))
+                         reset_at=iso, reset_text='', marker_rel=None,
+                         dividers=[i / sections for i in range(1, sections)]))
     return sorted(bars, key=lambda bar: bar["key"])
 
 

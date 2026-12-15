@@ -275,7 +275,7 @@ footer {
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 
 #codexSection h2 { font-size: 15px; text-transform: none; color: var(--fg-heading); }
-#codexBars .bar-fill:not(.warn) { background: #10b981; }
+#codexBars .bar-fill:not(.warn) { background: #3b82f6; }
 #usageBars .bar-fill:not(.warn) { background: #d97757; }
 .bar-container { border-radius: 4px; }
 .bar-pct { font-weight: 600; font-variant-numeric: tabular-nums; }
