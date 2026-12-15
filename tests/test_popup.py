@@ -1345,8 +1345,18 @@ class TestPopupWindowCache(unittest.TestCase):
         self.windows[1].events.loaded.fire()
         next_popup._on_loaded.assert_called_once()
 
+    def test_reopen_reuses_loaded_document_with_fresh_host(self):
+        first, second = MagicMock(), MagicMock()
+        self.cache.attach(first)
+        self.windows[0].events.loaded.fire()
+        self.cache.release(first)
+        with patch('usage_monitor_for_claude.popup.FRESH_HOST_ON_OPEN', True):
+            self.cache.attach(second)
+        self.windows[0].load_url.assert_not_called()
+        second._on_loaded.assert_called_once()
+
     def test_later_attach_reuses_the_window_and_reloads_it(self):
-        """A fresh document resets popup.js, whose init() cannot run twice."""
+        """A window without a loaded document still needs navigation."""
         first, second = MagicMock(), MagicMock()
         self.cache.attach(first)
         self.cache.release(first)

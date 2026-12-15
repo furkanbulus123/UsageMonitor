@@ -383,7 +383,7 @@ class PopupWindowCache:
             prewarmed, self._prewarmed = self._prewarmed, False
             loaded = self._loaded
 
-        if prewarmed:
+        if prewarmed or (loaded and FRESH_HOST_ON_OPEN):
             if loaded:
                 popup._on_loaded()
             return

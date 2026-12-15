@@ -13,10 +13,6 @@ body {
     padding: 12px 16px 16px;
     user-select: none;
     -webkit-user-select: none;
-    opacity: 0;
-    transition: opacity 0.15s ease-out;
-
-    &.open { opacity: 1; }
 }
 
 header {
@@ -161,7 +157,7 @@ dl > div {
         left: 0;
         height: 100%;
         background: var(--bar-fg);
-        transition: width 0.3s ease, background-color 0.3s ease;
+        transition: background-color 0.3s ease;
 
         &.warn { background: var(--bar-fg-warn); }
     }

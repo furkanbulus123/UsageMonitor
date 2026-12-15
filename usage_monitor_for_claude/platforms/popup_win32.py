@@ -3,8 +3,7 @@ Windows Popup Host
 ===================
 
 Owns everything about the popup window that is specific to Windows: extended
-window styles, the layered-window transparency used while the content is
-measured, tray-anchored positioning, the dismiss watch built from low-level
+window styles, tray-anchored positioning, the dismiss watch built from low-level
 hooks, and the pinned-popup drag.
 
 The popup's data flow and orchestration live in
@@ -38,8 +37,7 @@ _BASELINE_DPI = 96
 _GWL_EXSTYLE = -20
 _WS_EX_APPWINDOW = 0x00040000
 _WS_EX_TOOLWINDOW = 0x00000080
-_WS_EX_LAYERED = 0x00080000
-_LWA_ALPHA = 0x00000002
+_DWMWA_TRANSITIONS_FORCEDISABLED = 3
 _SWP_NOSIZE = 0x0001
 _SWP_NOZORDER = 0x0004
 _SWP_NOACTIVATE = 0x0010
@@ -96,36 +94,28 @@ class PopupHost:
         self._window = window
         self._width = width
         self._hwnd = 0
+        self._position_before_show = False
         self._pump_tid = 0
         self._drag_offset = (0, 0)
         self._drag_start_dpi = 0
         self._dragging = False
 
     def prepare(self) -> None:
-        """Put the window on screen but fully transparent.
-
-        The content must be laid out before its height is known, and the
-        window must be shown for that.  Hiding it behind zero alpha keeps the
-        resize and move that follow invisible.
-
-        WinForms sets ``WS_EX_APPWINDOW`` by default, which forces a taskbar
-        button even when ``WS_EX_TOOLWINDOW`` is present - both must be fixed.
-        ``WS_EX_LAYERED`` is what makes the alpha trick possible.
-        """
+        """Keep the window hidden until the layout and tray position are final."""
         self._hwnd = self._window.native.Handle.ToInt32()
-
-        ex_style = ctypes.windll.user32.GetWindowLongW(self._hwnd, _GWL_EXSTYLE)
-        ctypes.windll.user32.SetWindowLongW(
-            self._hwnd, _GWL_EXSTYLE,
-            (ex_style | _WS_EX_TOOLWINDOW | _WS_EX_LAYERED) & ~_WS_EX_APPWINDOW,
+        user32 = ctypes.windll.user32
+        style = user32.GetWindowLongW(self._hwnd, _GWL_EXSTYLE)
+        user32.SetWindowLongW(self._hwnd, _GWL_EXSTYLE, (style | _WS_EX_TOOLWINDOW) & ~_WS_EX_APPWINDOW)
+        disabled = ctypes.wintypes.BOOL(True)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            self._hwnd, _DWMWA_TRANSITIONS_FORCEDISABLED, ctypes.byref(disabled), ctypes.sizeof(disabled),
         )
-        ctypes.windll.user32.SetLayeredWindowAttributes(self._hwnd, 0, 0, _LWA_ALPHA)
-        self._window.show()
+        self._position_before_show = True
 
     def reveal(self) -> None:
-        """Make the prepared window visible by dropping the layered style."""
-        ex_style = ctypes.windll.user32.GetWindowLongW(self._hwnd, _GWL_EXSTYLE)
-        ctypes.windll.user32.SetWindowLongW(self._hwnd, _GWL_EXSTYLE, ex_style & ~_WS_EX_LAYERED)
+        """Show once, with no transparent intermediate frame."""
+        self._window.show()
+        self._position_before_show = False
 
     def hide(self) -> None:
         """Hide the popup while keeping its WebView2 controller alive."""
@@ -143,6 +133,16 @@ class PopupHost:
         scale = self._scale()
         physical_width = int(self._width * scale)
         physical_height = int(height * scale)
+
+        if self._position_before_show:
+            # pywebview's resize() sets SWP_SHOWWINDOW. Size and move the
+            # hidden window atomically instead, then let reveal() show it.
+            x, y = self._anchor(physical_width, physical_height, scale)
+            if ctypes.windll.user32.SetWindowPos(
+                self._hwnd, 0, int(x * scale), int(y * scale), physical_width, physical_height,
+                _SWP_NOZORDER | _SWP_NOACTIVATE,
+            ):
+                return
 
         self._window.resize(self._width, height)
         if keep_position:

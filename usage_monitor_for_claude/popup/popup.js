@@ -7,11 +7,12 @@ let compactHide = [];
 let lastData = null;
 let openingId = null;
 let refreshPending = false;
+let renderPin;
 
 /**
  * Set CSS custom properties for theme colors and inject translation strings.
  *
- * Called once by Python after the page loads.  Translations are set as
+ * Called by Python on each opening.  Translations are set as
  * textContent on heading elements so the HTML file stays language-neutral.
  *
  * @param {object} config - { colors, t (translations), app_version, data (initial snapshot), opening_id }
@@ -19,6 +20,12 @@ let refreshPending = false;
  */
 function init(config) {
     openingId = config.opening_id;
+    if (els) {
+        popupPinned = false;
+        renderPin();
+        updateData(config.data);
+        return;
+    }
     const s = document.documentElement.style;
     for (const [key, value] of Object.entries(config.colors)) {
         s.setProperty(`--${key.replaceAll('_', '-')}`, value);
@@ -47,7 +54,6 @@ function init(config) {
     };
 
     updateData(config.data);
-    requestAnimationFrame(() => document.body.classList.add('open'));
 }
 
 function setupRefreshButton() {
@@ -128,6 +134,7 @@ function setupPinButton() {
         });
     });
 
+    renderPin = render;
     render();
 }
 
@@ -377,14 +384,6 @@ function updateUsageBars(entries, target = els.usageBars) {
 
     if (!sameFields) {
         target.replaceChildren(...entries.map((entry) => (entry.chart ? createChartElement(entry) : createBarElement(entry))));
-        requestAnimationFrame(() => {
-            for (let i = 0; i < entries.length; i++) {
-                const fill = target.children[i]?.querySelector('.bar-fill');
-                if (fill) {
-                    fill.style.width = `${entries[i].fill_pct * 100}%`;
-                }
-            }
-        });
     } else {
         for (let i = 0; i < entries.length; i++) {
             if (entries[i].chart) {
@@ -421,7 +420,7 @@ function createBarElement(entry) {
     const fill = document.createElement('div');
     fill.className = 'bar-fill';
     fill.classList.toggle('warn', entry.warn);
-    fill.style.width = '0%';
+    fill.style.width = String(entry.fill_pct * 100) + '%';
     container.appendChild(fill);
 
     for (const pos of entry.dividers) {
