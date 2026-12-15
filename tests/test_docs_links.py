@@ -1,13 +1,4 @@
-"""
-Documentation Link Tests
-========================
-
-Tests for the in-repository anchor links in ``README.md`` and in the issue
-template configuration. GitHub resolves a heading anchor silently: a renamed
-heading leaves the link in place and scrolls nowhere, so the issue template
-that funnels antivirus reports into the README would stop funnelling without
-any visible failure.
-"""
+"""Check README links and issue template anchors."""
 from __future__ import annotations
 
 import re
@@ -49,8 +40,8 @@ class TestReadmeAnchors(unittest.TestCase):
         for anchor in re.findall(r'\]\(#([^)]*)\)', text):
             self.assertIn(anchor, anchors, f'README.md links to #{anchor}, which no heading produces')
 
-    def test_antivirus_section_exists(self):
-        self.assertIn('antivirus-warnings', _readme_anchors())
+    def test_contributions_section_exists(self):
+        self.assertIn('contributions', _readme_anchors())
 
 
 class TestIssueTemplateConfig(unittest.TestCase):

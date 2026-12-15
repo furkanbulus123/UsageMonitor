@@ -14,8 +14,7 @@ python -m usage_monitor_for_claude
 
 Want a standalone app? Run `python build.py` and open `dist/UsageMonitorForAI.exe`.
 
-## Antivirus warnings
+B
+## Contributions
 
-The local build is unsigned. If Windows flags it, review the source before running it.
-
-Based on [Usage Monitor for Claude](https://github.com/jens-duttke/usage-monitor-for-claude) by Jens Duttke. [MIT license](LICENSE).
+Want to add Gemini or another AI tool? Feel free to open a pull request!
