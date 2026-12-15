@@ -14,7 +14,6 @@ python -m usage_monitor_for_claude
 
 Want a standalone app? Run `python build.py` and open `dist/UsageMonitorForAI.exe`.
 
-B
 ## Contributions
 
 Want to add Gemini or another AI tool? Feel free to open a pull request!
