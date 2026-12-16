@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Collapse individual services, reset times and refresh details to save space.
 - Show white numbers and time markers with provider-colored bars in the tray.
 - Added green Gemini quota bars from Antigravity and elapsed-time markers for Gemini and Codex.
+- Removed the project test suite.
 - Added Claude Code and Codex limits to one Windows tray popup.
 - Moved reset times and extra usage below the bars. Removed account and version details.
 - Set English as the default language.
