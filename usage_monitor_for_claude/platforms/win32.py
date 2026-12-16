@@ -299,7 +299,16 @@ def set_autostart(enable: bool) -> None:
 
 
 def sync_autostart_path() -> None:
-    """Update the stored autostart command if the executable has been moved."""
+    """Enable startup once for the default Windows profile, then respect user changes."""
+    if autostart_supported() and is_default_config_dir():
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\UsageMonitorForAI') as key:
+            try:
+                winreg.QueryValueEx(key, 'StartupInitialized')
+            except FileNotFoundError:
+                if not is_autostart_enabled():
+                    set_autostart(True)
+                winreg.SetValueEx(key, 'StartupInitialized', 0, winreg.REG_DWORD, 1)
+
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_REG_KEY) as key:
             stored, _ = winreg.QueryValueEx(key, _autostart_reg_name())
