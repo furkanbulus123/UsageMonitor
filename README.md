@@ -1,20 +1,24 @@
 # Usage Monitor for AI
 
-Check Claude Code, Codex and Gemini usage from the Windows system tray. Click the icon to see available 5-hour and weekly limits, reset times and the last update for each service.
+I built this because I kept switching between Claude Code, Codex and Gemini just to check how much quota I had left. Now I click one icon in the Windows system tray.
 
-Drag a service heading to the top to show its usage in the tray. The app remembers the order. The white line on each bar marks elapsed time. Use − and + to collapse or expand services, reset times and refresh details.
+Drag your most-used service to the top to see its usage right on the icon. The colored bars show how much you've used. The white line shows how much time has passed since the last reset.
 
-## Run it
+## Run it on Windows
 
-Sign in to Claude Code and the Codex CLI. For Gemini, sign in to the Antigravity CLI with `agy login`. With Python 3.12 installed, run these commands in the project folder:
+Sign in to the CLIs you use. For Gemini, run `agy login` in Antigravity CLI.
+
+With Python 3.12 installed, run these commands from the project folder.
 
 ```powershell
 python -m pip install -r requirements.txt
 python -m usage_monitor_for_claude
 ```
 
-Want a standalone app? Run `python build.py` and open `dist/UsageMonitorForAI.exe`.
+For a standalone app, run `python build.py` and open `dist/UsageMonitorForAI.exe`.
 
-## Contributions
+---
 
-Want to add another AI tool? Feel free to open a pull request!
+Built on [Usage Monitor for Claude](https://github.com/jens-duttke/usage-monitor-for-claude) by Jens Duttke. Thanks, Jens!
+
+[Privacy](PRIVACY.md) · [MIT License](LICENSE)
