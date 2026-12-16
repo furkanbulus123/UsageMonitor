@@ -8,6 +8,99 @@ let lastData = null;
 let openingId = null;
 let refreshPending = false;
 let renderPin;
+let providerOrder = ['claude', 'codex', 'gemini'];
+
+function arrangeProviders(order) {
+    providerOrder = order;
+    const anchor = document.getElementById('resets');
+    for (const key of order) {
+        const section = document.querySelector('[data-provider="' + key + '"]');
+        anchor.before(section);
+    }
+}
+
+function setupCollapse(section, toggle, name) {
+    function render(collapsed) {
+        section.classList.toggle('collapsed', collapsed);
+        toggle.textContent = collapsed ? '+' : '−';
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.title = (collapsed ? 'Expand ' : 'Collapse ') + name;
+        toggle.setAttribute('aria-label', toggle.title);
+    }
+    render(false);
+    toggle.addEventListener('click', () => {
+        render(!section.classList.contains('collapsed'));
+        reapplyData();
+    });
+}
+
+function setupProviderDrag() {
+    let saving = false;
+    for (const section of document.querySelectorAll('[data-provider]')) {
+        const heading = section.querySelector('h2');
+        const name = heading.textContent;
+        heading.title = 'Drag to reorder';
+        const summary = document.createElement('span');
+        summary.className = 'quota-summary';
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'quota-toggle';
+        heading.append(summary, toggle);
+        setupCollapse(section, toggle, name);
+        heading.addEventListener('pointerdown', event => {
+            if (event.target === toggle || saving || !event.isPrimary || event.button !== 0) return;
+            event.preventDefault();
+            const start = event.clientY;
+            const items = [...document.querySelectorAll('[data-provider]')];
+            const from = items.indexOf(section);
+            const bounds = items.map(item => item.getBoundingClientRect());
+            let to = from;
+            heading.setPointerCapture(event.pointerId);
+            section.classList.add('moving');
+
+            function move(e) {
+                if (e.pointerId !== event.pointerId) return;
+                const offset = e.clientY - start;
+                section.style.transform = 'translateY(' + offset + 'px)';
+                const center = bounds[from].top + bounds[from].height / 2 + offset;
+                to = bounds.filter((box, i) => i !== from && center > box.top + box.height / 2).length;
+                items.forEach((item, i) => {
+                    if (i === from) return;
+                    const shift = i >= to && i < from ? 1 : i <= to && i > from ? -1 : 0;
+                    item.style.transform = 'translateY(' + shift * (bounds[from].height + 12) + 'px)';
+                });
+            }
+
+            async function finish(e) {
+                if (e.pointerId !== event.pointerId) return;
+                heading.removeEventListener('pointermove', move);
+                heading.removeEventListener('pointerup', finish);
+                heading.removeEventListener('lostpointercapture', finish);
+                section.classList.remove('moving');
+                for (const item of items) item.style.transform = '';
+                if (e.type !== 'pointerup' || from === to) return;
+                const previous = providerOrder;
+                const next = previous.slice();
+                next.splice(to, 0, next.splice(from, 1)[0]);
+                saving = true;
+                arrangeProviders(next);
+                reapplyData();
+                try {
+                    if (!await pywebview.api.set_provider_order(next)) throw new Error();
+                } catch {
+                    arrangeProviders(previous);
+                    reapplyData();
+                    els.statusText.textContent = 'Could not save service order';
+                } finally {
+                    saving = false;
+                }
+            }
+            heading.addEventListener('pointermove', move);
+            heading.addEventListener('pointerup', finish);
+            heading.addEventListener('lostpointercapture', finish);
+        });
+    }
+}
 
 /**
  * Set CSS custom properties for theme colors and inject translation strings.
@@ -20,6 +113,7 @@ let renderPin;
  */
 function init(config) {
     openingId = config.opening_id;
+    arrangeProviders(config.provider_order || providerOrder);
     if (els) {
         popupPinned = false;
         renderPin();
@@ -38,9 +132,10 @@ function init(config) {
     setupRefreshButton();
     setupPinButton();
     setupPinnedDrag();
+    setupProviderDrag();
 
     els = {
-        ...Object.fromEntries(['usageBars', 'resets', 'codexBars', 'claudeMessage', 'codexMessage', 'otherBars', 'otherSection']
+        ...Object.fromEntries(['usageBars', 'resets', 'codexBars', 'claudeMessage', 'codexMessage', 'geminiBars', 'geminiMessage', 'otherBars', 'otherSection']
             .map(id => [id, document.getElementById(id)])),
         usageSection: document.getElementById('usageSection'),
         extraSection: document.getElementById('extraSection'),
@@ -53,6 +148,8 @@ function init(config) {
         statusText: document.getElementById('statusText'),
     };
 
+    setupCollapse(els.resets, document.querySelector('#resetHeading .quota-toggle'), 'resets');
+    setupCollapse(els.statusSection, document.querySelector('#statusSection .quota-toggle'), 'refresh details');
     updateData(config.data);
 }
 
@@ -211,22 +308,31 @@ function updateData(data) {
     const claude = (data.usage || []).filter(entry => !compactHidden(entry.key));
     const codex = data.codex?.bars || [];
     const resets = els.resets;
-    resets.replaceChildren();
+    const grid = document.getElementById('resetGrid');
+    grid.replaceChildren();
     const labels = {five_hour: '5 hours', seven_day: '1 week'};
     const clock = new Intl.DateTimeFormat('en-GB', {hour:'2-digit', minute:'2-digit'});
     const day = new Intl.DateTimeFormat('en-GB', {weekday:'short', hour:'2-digit', minute:'2-digit'});
     const rows = [];
-    for (const [id, name, bars, message] of [
-        ['usageBars', 'Claude', claude, 'claudeMessage'],
-        ['codexBars', 'Codex', codex, 'codexMessage'],
-    ]) {
+    const services = {
+        claude: ['usageBars', 'Claude', claude, 'claudeMessage'],
+        codex: ['codexBars', 'Codex', codex, 'codexMessage'],
+        gemini: ['geminiBars', 'Gemini', data.gemini?.bars || [], 'geminiMessage'],
+    };
+    for (const key of providerOrder) {
+        const [id, name, bars, message] = services[key];
         const periods = Object.keys(labels).map(key => bars.find(bar => bar.key === key));
         const entries = periods.filter(Boolean).map(entry => ({
             ...entry, label: labels[entry.key], reset_text: '', chart: null,
         }));
         updateUsageBars(entries, els[id]);
+        const section = els[id].closest('[data-provider]');
+        section.querySelector('.quota-summary').textContent = entries.map(entry =>
+            (entry.key === 'five_hour' ? '5h ' : '1w ') + entry.pct_text
+        ).join('  ·  ') || '—';
         els[message].textContent = entries.length ? '' :
-            (name === 'Claude' ? data.status?.text : data.codex?.message) || 'No data';
+            (name === 'Claude' ? data.status?.text : data[name.toLowerCase()]?.message) || 'No data';
+        if (section.classList.contains('collapsed')) continue;
         const times = periods.map((entry, i) => {
             const date = new Date(entry?.reset_at || '');
             return Number.isNaN(date.getTime()) ? '—' : (i ? day : clock).format(date);
@@ -235,20 +341,21 @@ function updateData(data) {
     }
     resets.classList.toggle('visible', !!rows.length);
     if (rows.length) {
-        for (const row of [['Resets', '5 hours', '1 week'], ...rows]) {
+        for (const row of rows) {
             for (const value of row) {
                 const cell = document.createElement('span');
                 cell.textContent = value;
-                resets.append(cell);
+                grid.append(cell);
             }
         }
     }
     const other = claude.filter(entry => !Object.hasOwn(labels, entry.key));
     updateUsageBars(other, els.otherBars);
-    els.otherSection.classList.toggle('visible', !!other.length);
+    const claudeExpanded = !els.usageSection.classList.contains('collapsed');
+    els.otherSection.classList.toggle('visible', claudeExpanded && !!other.length);
 
     const hasExtra = !!data.extra;
-    const extraVisible = hasExtra && !compactHidden('extra_usage');
+    const extraVisible = claudeExpanded && hasExtra && !compactHidden('extra_usage');
     els.extraSection.classList.toggle('visible', extraVisible);
     if (hasExtra) {
         els.extraSpent.textContent = data.extra.spent_text;
@@ -261,6 +368,10 @@ function updateData(data) {
     }
 
     updateStatus(data.status);
+    const footer = els.statusSection;
+    const compact = rows.length && footer.classList.contains('collapsed') && resets.classList.contains('collapsed');
+    const parent = compact ? document.getElementById('resetHeading') : document.body;
+    if (footer.parentNode !== parent) parent.append(footer);
 }
 
 /**
@@ -298,7 +409,7 @@ function updateStatus(status) {
     };
     els.statusSection.classList.toggle('error', !!(status.error || status.is_error));
     tickStatusText();
-    if (status.last_success_time || lastData?.codex?.updated || status.manual_refresh_retry_at) {
+    if (status.last_success_time || lastData?.codex?.updated || lastData?.gemini?.updated || status.manual_refresh_retry_at) {
         textTimerId = setInterval(tickStatusText, 1000);
     }
 }
@@ -331,7 +442,7 @@ function tickStatusText() {
     };
     const claude = statusState.refreshing ? '…' : age(statusState.lastSuccessTime);
     const codex = age(lastData?.codex?.updated);
-    els.statusText.textContent = 'Updated · Claude ' + claude + ' · Codex ' + codex;
+    els.statusText.textContent = 'Claude ' + claude + ' · Codex ' + codex + ' · Gemini ' + age(lastData.gemini?.updated);
     els.statusText.title = statusState.error || statusState.text || '';
 }
 

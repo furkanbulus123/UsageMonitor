@@ -6,25 +6,39 @@
 </head>
 <body>
 <header>
-    <span id="title">Claude Code</span>
     <div class="window-controls">
+        <span class="move-window" title="Move window">&#10021;</span>
         <button type="button" id="pinBtn" aria-pressed="false"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M5 2h6v2l-1 1v3l3 3v1H9v3H7v-3H3v-1l3-3V5L5 4z"/></svg></button>
         <button type="button" id="closeBtn" aria-label="Close">&times;</button>
     </div>
 </header>
 
-<section id="usageSection" class="visible">
+<section id="usageSection" class="visible" data-provider="claude">
+    <h2><span>Claude<span class="full-name"> Code</span></span></h2>
     <div id="usageBars"></div>
     <div id="claudeMessage" class="reset-text"></div>
 </section>
 
-<section id="codexSection" class="visible">
+<section id="codexSection" class="visible" data-provider="codex">
     <h2>Codex</h2>
     <div id="codexBars"></div>
     <div id="codexMessage" class="reset-text"></div>
 </section>
 
-<section id="resets"></section>
+<section id="geminiSection" class="visible" data-provider="gemini">
+    <h2>Gemini</h2>
+    <div id="geminiBars"></div>
+    <div id="geminiMessage" class="reset-text"></div>
+</section>
+
+<section id="resets">
+    <div id="resetHeading">
+        <span>Resets <button type="button" class="quota-toggle"></button></span>
+        <span>5 hours</span>
+        <span>1 week</span>
+    </div>
+    <div id="resetGrid"></div>
+</section>
 
 <section id="otherSection">
     <h2>Claude · Other limits</h2>
@@ -50,7 +64,7 @@
 <footer id="statusSection">
     <span id="refreshControl"><button type="button" id="refreshBtn">&#8635;</button></span>
     <span id="statusText"></span>
-
+    <button type="button" class="quota-toggle"></button>
 </footer>
 
 <script src="popup.js"></script>

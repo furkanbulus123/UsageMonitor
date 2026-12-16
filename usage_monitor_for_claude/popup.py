@@ -2,7 +2,7 @@
 Popup Window
 =============
 
-Dark-themed HTML popup window showing Claude and Codex usage bars.
+Dark-themed HTML popup window showing Claude, Codex and Gemini usage bars.
 
 This module owns the data flow: what the popup shows, how a cache snapshot
 becomes the payload for the JavaScript side, and when an update is pushed.
@@ -292,6 +292,10 @@ class _PopupApi:
         if (popup := self._popup) is not None:
             popup.app.refresh_now()
 
+    def set_provider_order(self, order: list[str]) -> bool:
+        popup = self._popup
+        return popup is not None and popup.app.set_provider_order(order)
+
     def set_pinned(self, pinned: bool) -> bool:
         popup = self._popup
         return popup is not None and popup._set_pinned(pinned)
@@ -483,7 +487,7 @@ def new_window_cache() -> PopupWindowCache | None:
 # ---------------------------------------------------------------------------
 
 class UsagePopup:
-    """Dark-themed HTML popup window showing Claude and Codex usage bars."""
+    """Dark-themed HTML popup window showing Claude, Codex and Gemini usage bars."""
 
     WIDTH = 340
     _CHECK_MS = 2000
@@ -574,7 +578,9 @@ class UsagePopup:
             return
         config = _init_config(self.app.cache.snapshot, next_poll_time=self.app._next_poll_time)
         config['data']['codex'] = self.app.codex.snapshot
+        config['data']['gemini'] = self.app.gemini.snapshot
         config['opening_id'] = self._opening_id
+        config['provider_order'] = self.app.provider_order
         self._window.evaluate_js(f'init({json.dumps(config)})')
         if not self._running:
             return
@@ -690,6 +696,7 @@ class UsagePopup:
     def _update_loop(self) -> None:
         """Poll for data changes and push updates to the popup."""
         last_codex = None
+        last_gemini = None
         last_next_poll_time = self.app._next_poll_time
         last_refresh_state: tuple[str | None, float | None] | None = None
         while self._running:
@@ -700,17 +707,20 @@ class UsagePopup:
                 snap = self.app.cache.snapshot
                 next_poll_time = self.app._next_poll_time
                 codex = self.app.codex.snapshot
+                gemini = self.app.gemini.snapshot
                 retry_at = snap.manual_refresh_retry_at
                 refresh_state = (snap.manual_refresh_reason, round(retry_at, 0) if retry_at is not None else None)
                 if (
                     snap.version == self._last_version
                     and next_poll_time == last_next_poll_time
                     and codex is last_codex
+                    and gemini is last_gemini
                     and refresh_state == last_refresh_state
                 ):
                     continue
                 data = _display_data(snap, next_poll_time)
                 data['codex'] = codex
+                data['gemini'] = gemini
                 self._window.evaluate_js(f'updateData({json.dumps(data)})')
                 # Commit the markers only after a successful push, so a failed
                 # update is retried on the next tick instead of being skipped
@@ -718,6 +728,7 @@ class UsagePopup:
                 self._last_version = snap.version
                 last_next_poll_time = next_poll_time
                 last_codex = codex
+                last_gemini = gemini
                 last_refresh_state = refresh_state
             except Exception:
                 # A transient failure (snapshot conversion, filesystem scan,

@@ -19,7 +19,8 @@ import pystray  # type: ignore[import-untyped]  # no type stubs available
 from .api import api_headers, read_access_token
 from .cache import RESET_BUFFER, UsageCache, reset_offsets
 from .claude_cli import PROJECT_URL
-from .codex import CodexMonitor
+from . import codex, gemini
+from .cli_monitor import CliMonitor
 from .command import run_event_command
 from .instance_id import effective_config_dir, is_default_config_dir
 from .platforms import (
@@ -99,6 +100,18 @@ def _align_to_reset(interval: int, next_reset: float | None) -> tuple[int, bool]
     return interval, False                     # reset still far - keep the normal cadence
 
 
+DEFAULT_ORDER = ('claude', 'codex', 'gemini')
+ORDER_FILE = effective_config_dir() / 'usage-monitor-order.txt'
+
+
+def load_order() -> tuple[str, ...]:
+    try:
+        order = tuple(ORDER_FILE.read_text(encoding='utf-8').split())
+    except (OSError, UnicodeError):
+        return DEFAULT_ORDER
+    return order if sorted(order) == sorted(DEFAULT_ORDER) else DEFAULT_ORDER
+
+
 class UsageMonitorForClaude:
     """System tray application displaying Claude usage."""
 
@@ -114,7 +127,10 @@ class UsageMonitorForClaude:
             Popup window registered before the GUI loop starts.
         """
         self.running = True
-        self.codex = CodexMonitor()
+        self.provider_order = load_order()
+        self._tray_lock = threading.RLock()
+        self.codex = CliMonitor(codex.read_bars, 'Could not load Codex limits. Check your sign-in.')
+        self.gemini = CliMonitor(gemini.read_bars, 'Could not load Gemini limits. Check agy login.')
         self._claude_tip = T["loading"]
         self.cache = UsageCache()
         self._manual_refresh_condition = threading.Condition()
@@ -155,7 +171,7 @@ class UsageMonitorForClaude:
 
         self.icon = pystray.Icon(
             'usage_monitor',
-            icon=create_icon_image(0, 0, self._light_taskbar),
+            icon=create_status_image('G' if self.provider_order[0] == 'gemini' else 'C'),
             title=self._tooltip_prefix + T['loading'],
             menu=pystray.Menu(
                 pystray.MenuItem(T['menu_show'], self.on_show_popup, default=True),
@@ -217,8 +233,9 @@ class UsageMonitorForClaude:
             if time.time() - self._popup_closed_at < 0.15:
                 return
             self._popup_open = True
-        if time.monotonic() - self.codex.updated > 60:
-            self.codex.wake.set()
+        for monitor in (self.codex, self.gemini):
+            if time.monotonic() - monitor.updated > 60:
+                monitor.wake.set()
         threading.Thread(target=self._open_popup, daemon=True).start()
 
     def on_toggle_autostart(self, icon: Any = None, item: Any = None) -> None:
@@ -248,6 +265,7 @@ class UsageMonitorForClaude:
 
         try:
             self.codex.wake.set()
+            self.gemini.wake.set()
             self.update(manual=True)
         finally:
             with self._manual_refresh_condition:
@@ -396,7 +414,28 @@ class UsageMonitorForClaude:
 
     # Tray rendering
 
+    def set_provider_order(self, order: list[str]) -> bool:
+        if not isinstance(order, list) or not all(isinstance(x, str) for x in order):
+            return False
+        if sorted(order) != sorted(DEFAULT_ORDER):
+            return False
+        with self._tray_lock:
+            try:
+                ORDER_FILE.parent.mkdir(parents=True, exist_ok=True)
+                temp = ORDER_FILE.with_suffix('.tmp')
+                temp.write_text(' '.join(order), encoding='utf-8')
+                temp.replace(ORDER_FILE)
+            except OSError:
+                return False
+            self.provider_order = tuple(order)
+            self._render_tray()
+        return True
+
     def _render_tray(self) -> None:
+        with self._tray_lock:
+            self._draw_tray()
+
+    def _draw_tray(self) -> None:
         """Re-render tray icon and tooltip from current state.
 
         During a 429 backoff the last successful numbers stay in the tray,
@@ -409,8 +448,26 @@ class UsageMonitorForClaude:
             data = self.cache.usage
             stale_since = self.cache.last_success_time
 
-        if 'error' in data:
-            self.icon.icon = create_status_image('C!' if data.get('auth_error') else '!', self._light_taskbar)
+        selected = self.provider_order[0]
+        if selected != 'claude':
+            monitor = self.codex if selected == 'codex' else self.gemini
+            bars = monitor.snapshot['bars']
+            if bars:
+                markers = [
+                    elapsed_pct(bar['reset_at'], period, field=bar['key'])
+                    if (period := field_period(bar['key'])) else None
+                    for bar in bars
+                ]
+                self.icon.icon = create_icon_image(
+                    bars[0]['used_percent'], bars[1]['used_percent'] if len(bars) > 1 else 0,
+                    self._light_taskbar, time_pct_top=markers[0],
+                    time_pct_bottom=markers[1] if len(bars) > 1 else None,
+                    single_bar=len(bars) == 1, idle_label='G' if selected == 'gemini' else 'C', provider=selected,
+                )
+            else:
+                self.icon.icon = create_status_image('G' if selected == 'gemini' else 'C')
+        elif 'error' in data:
+            self.icon.icon = create_status_image('C!' if data.get('auth_error') else '!')
         else:
             (top_field, top_mode), (bottom_field, bottom_mode) = resolve_icon_fields(ICON_FIELDS, POPUP_FIELDS, data)
             # isinstance instead of truthiness: a configured field may point at
@@ -444,10 +501,16 @@ class UsageMonitorForClaude:
         self.update_tooltip()
 
     def update_tooltip(self) -> None:
-        bars = self.codex.snapshot['bars']
-        codex = '  '.join(f"{bar['label']} {bar['pct_text']}" for bar in bars)
-        prefix = f'Codex  {codex}\n' if codex else ''
-        self.icon.title = fit_tooltip(self._tooltip_prefix + prefix + self._claude_tip, TOOLTIP_MAX_LENGTH)
+        tips = {'claude': self._claude_tip}
+        for name, monitor in (('Codex', self.codex), ('Gemini', self.gemini)):
+            bars = monitor.snapshot['bars']
+            if bars:
+                usage = '  '.join(f"{bar['label']} {bar['pct_text']}" for bar in bars)
+                tips[name.lower()] = f'{name}  {usage}'
+            elif self.provider_order[0] == name.lower():
+                tips[name.lower()] = f"{name}  {monitor.snapshot['message']}"
+        text = '\n'.join(tips[key] for key in self.provider_order if key in tips)
+        self.icon.title = fit_tooltip(self._tooltip_prefix + text, TOOLTIP_MAX_LENGTH)
 
     def _on_theme_changed(self) -> None:
         """Re-render the tray icon when the Windows theme changes."""
@@ -1102,7 +1165,8 @@ class UsageMonitorForClaude:
         """Called by pystray in a separate thread once the tray icon is set up."""
         try:
             icon.visible = True
-            threading.Thread(target=self.codex.poll, args=(self,), daemon=True).start()
+            for monitor in (self.codex, self.gemini):
+                threading.Thread(target=monitor.poll, args=(self,), daemon=True).start()
             if autostart_supported():
                 sync_autostart_path()
             if not api_headers():

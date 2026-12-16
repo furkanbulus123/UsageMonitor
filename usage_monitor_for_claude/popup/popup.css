@@ -16,17 +16,13 @@ body {
 }
 
 header {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    height: 22px;
+    z-index: 3;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-
-    & > span {
-        font-size: 15px;
-        font-weight: 700;
-        color: var(--fg-heading);
-        min-width: 0;
-    }
 
     & button {
         font-size: 18px;
@@ -69,6 +65,13 @@ header {
     gap: 4px;
     flex-shrink: 0;
 }
+.move-window { display: none; color: var(--fg-dim); font-size: 15px; width: 16px; }
+.pinned .move-window { display: inline; }
+[data-provider]:first-of-type h2 { padding-right: 48px; }
+body.pinned [data-provider]:first-of-type h2 { padding-right: 68px; }
+[data-provider]:first-of-type.collapsed h2 { gap: 4px; font-size: 14px; }
+[data-provider]:first-of-type.collapsed .full-name { display: none; }
+[data-provider]:first-of-type.collapsed .quota-summary { font-size: 11px; }
 
 section, footer {
     display: none;
@@ -127,7 +130,7 @@ dl > div {
 
 /* Rows of blocks: one per quota model, and the extra-usage bar next to the
    prepaid balance.  The gap is the standard separator between blocks. */
-#usageBars, #codexBars, #otherBars, #extraRows {
+:where(#usageBars, #codexBars, #geminiBars, #otherBars, #extraRows) {
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -270,18 +273,78 @@ footer {
 
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 
-#codexSection h2 { font-size: 15px; text-transform: none; color: var(--fg-heading); }
+[data-provider] h2 {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 15px;
+    text-transform: none;
+    color: var(--fg-heading);
+    cursor: grab;
+    touch-action: none;
+    padding-bottom: 0;
+}
+[data-provider] h2::before {
+    content: '';
+    width: 10px;
+    height: 15px;
+    background: radial-gradient(circle, var(--fg-dim) 1.2px, transparent 1.4px) 0 0 / 5px 5px;
+}
+[data-provider].moving {
+    position: relative;
+    z-index: 2;
+    background: var(--bg);
+    box-shadow: 0 0 0 6px var(--bg), 0 6px 18px #0004;
+    opacity: 1;
+}
+[data-provider].moving h2 { cursor: grabbing; }
+.quota-summary, [data-provider].collapsed > div { display: none; }
+.collapsed .quota-summary {
+    display: inline;
+    margin-left: auto;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+}
+.quota-toggle {
+    margin-left: auto;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    color: var(--fg-dim);
+    font: 18px/1 system-ui, sans-serif;
+}
+.collapsed .quota-toggle { margin-left: 0; }
+.quota-toggle:hover { background: var(--bar-bg); color: var(--fg-heading); }
 #codexBars .bar-fill:not(.warn) { background: #3b82f6; }
+#geminiBars .bar-fill:not(.warn) { background: #22c55e; }
 #usageBars .bar-fill:not(.warn) { background: #d97757; }
 .bar-container { border-radius: 4px; }
 .bar-pct { font-weight: 600; font-variant-numeric: tabular-nums; }
-.reset-text:empty, #usageBars:empty, #codexBars:empty { display: none; }
-#resets.visible {
+.reset-text:empty, #usageBars:empty, #codexBars:empty, #geminiBars:empty { display: none; }
+#resetHeading, #resetGrid {
     display: grid;
     grid-template-columns: 1fr 1fr 1.25fr;
+    row-gap: 6px;
+    align-items: center;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
-#resets span:nth-child(-n+3) { color: var(--fg-dim); }
-#resets span:not(:nth-child(3n+1)) { text-align: right; }
+#resetHeading { color: var(--fg-dim); }
+#resetHeading > span:first-child { display: flex; align-items: center; gap: 4px; }
+#resetHeading .quota-toggle { margin-left: 0; }
+#resetHeading > span + span, #resetGrid span:not(:nth-child(3n+1)) { text-align: right; }
+#resets.collapsed #resetGrid, #resets.collapsed #resetHeading > span + span { display: none; }
+#resets.collapsed #resetHeading { display: flex; justify-content: space-between; }
 footer > #statusText { white-space: normal; }
+footer.visible { align-items: center; }
+footer.collapsed #statusText { display: none; }
+footer.collapsed.visible { gap: 3px; justify-content: flex-start; }
+body > footer.collapsed.visible { padding-top: 3px; margin-top: -6px; margin-bottom: -8px; }
+footer.collapsed .quota-toggle { margin-left: 0; }
+footer.collapsed #refreshBtn { font-size: 16px; width: 22px; }

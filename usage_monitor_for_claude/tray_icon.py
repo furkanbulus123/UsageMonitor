@@ -16,6 +16,12 @@ from .settings import ICON_DARK, ICON_LIGHT, ICON_STYLE
 __all__ = ['create_icon_image', 'create_status_image']
 
 TRANSPARENT = (0, 0, 0, 0)
+WHITE = (255, 255, 255, 255)
+PROVIDER_COLORS = {
+    'claude': (217, 119, 87, 255),
+    'codex': (59, 130, 246, 255),
+    'gemini': (34, 197, 94, 255),
+}
 
 # Icon canvas and bar geometry (pixels)
 ICON_SIZE = 64
@@ -36,6 +42,8 @@ def create_icon_image(
     *, mode_top: str = 'utilization', mode_bottom: str = 'utilization',
     time_pct_top: float | None = None, time_pct_bottom: float | None = None,
     extra_usage_available: bool = False, top_blocks_all: bool = True, bottom_blocks_all: bool = True,
+    single_bar: bool = False, idle_label: str = 'C',
+    provider: str = 'claude',
 ) -> Image.Image:
     """Create tray icon: 'C' letter + two usage bars.
 
@@ -74,12 +82,18 @@ def create_icon_image(
         Same for the lower quota.
     """
     colors = ICON_DARK if light_taskbar else ICON_LIGHT
-    fg, fg_half, fg_warn = colors['fg'], colors['fg_half'], colors['fg_warn']
+    fg = WHITE
+    bar_color = PROVIDER_COLORS[provider]
+    fg_half = (*WHITE[:3], colors['fg_half'][3] if len(colors['fg_half']) == 4 else 80)
+    fg_warn = colors['fg_warn'] if provider == 'claude' else bar_color
 
     S = ICON_SIZE
     img = Image.new('RGBA', (S, S), TRANSPARENT)
     draw = ImageDraw.Draw(img)
 
+    if ICON_STYLE == 'numbers' and single_bar:
+        _draw_centered_text(draw, f'{pct_top:.0f}', load_font(32 if pct_top >= 99.5 else 42), 0, fg)
+        return img
     if ICON_STYLE == 'numbers':
         # Two states collapse both rows into one full-size glyph: idle shows
         # the single 'C', and both quotas exhausted shows one large '✕'/'$' -
@@ -92,7 +106,7 @@ def create_icon_image(
         elif both_exhausted:
             _draw_centered_text(draw, '$', load_font(42), 2, fg)
         elif pct_top <= 0 and pct_bottom <= 0:
-            _draw_centered_text(draw, 'C', load_font(42), 0, fg)
+            _draw_centered_text(draw, idle_label, load_font(42), 0, fg)
         else:
             _draw_number_row(draw, 0, pct_top, top_blocks_all, extra_usage_available, fg)
             _draw_number_row(draw, NUMBER_ROW_HEIGHT, pct_bottom, bottom_blocks_all, extra_usage_available, fg)
@@ -118,7 +132,7 @@ def create_icon_image(
         # '100' that overflows the canvas and reads as exhausted.
         text, font = f'{min(pct_top, 99):.0f}', load_font(40)
     else:
-        text, font = 'C', load_font(42)
+        text, font = idle_label, load_font(42)
 
     bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke_width)
     tw = bbox[2] - bbox[0]
@@ -128,8 +142,9 @@ def create_icon_image(
     bar2_y = S - BAR_HEIGHT
     bar1_y = bar2_y - BAR_GAP - BAR_HEIGHT
 
-    _draw_usage_bar(draw, bar1_y, pct_top, mode_top, time_pct_top, fg, fg_half, fg_warn)
-    _draw_usage_bar(draw, bar2_y, pct_bottom, mode_bottom, time_pct_bottom, fg, fg_half, fg_warn)
+    _draw_usage_bar(draw, bar2_y if single_bar else bar1_y, pct_top, mode_top, time_pct_top, bar_color, fg_half, fg_warn)
+    if not single_bar:
+        _draw_usage_bar(draw, bar2_y, pct_bottom, mode_bottom, time_pct_bottom, bar_color, fg_half, fg_warn)
 
     return img
 
@@ -176,9 +191,8 @@ def _draw_usage_bar(draw: ImageDraw.ImageDraw, y: int, pct: float, mode: str, ti
     """Draw one full-width usage bar at vertical offset *y*.
 
     In ``utilization`` mode the bar fills linearly with *pct* and shows a
-    reset-time marker in *fg* at the *time_pct* position; the fill switches
-    to *fg_warn* when usage is ahead of the elapsed time or fully exhausted,
-    mirroring the popup's warning fill.  In ``overage`` mode the bar fills
+    white marker at the *time_pct* position. Only Claude uses a separate
+    warning color when ahead of pace. In ``overage`` mode the bar fills
     as *pct* exceeds *time_pct* and no marker is drawn - elapsed time is
     already encoded in the fill.
     """
@@ -201,7 +215,7 @@ def _draw_usage_bar(draw: ImageDraw.ImageDraw, y: int, pct: float, mode: str, ti
             draw.rectangle([0, y, fill_w - 1, y + BAR_HEIGHT - 1], fill=fg)
         return
 
-    fill_w = max(0, min(ICON_SIZE, int(ICON_SIZE * pct / 100)))
+    fill_w = max(0, min(ICON_SIZE, round(ICON_SIZE * pct / 100)))
     if fill_w > 0:
         warn = mode == 'utilization' and (pct >= 100 or (time_pct is not None and pct > time_pct))
         draw.rectangle([0, y, fill_w - 1, y + BAR_HEIGHT - 1], fill=fg_warn if warn else fg)
@@ -209,14 +223,13 @@ def _draw_usage_bar(draw: ImageDraw.ImageDraw, y: int, pct: float, mode: str, ti
     if mode != 'utilization' or time_pct is None:
         return
 
-    marker_x = min(ICON_SIZE - MARKER_WIDTH, max(0, int(ICON_SIZE * time_pct / 100) - MARKER_WIDTH // 2))
+    marker_x = min(ICON_SIZE - MARKER_WIDTH, max(0, round(ICON_SIZE * time_pct / 100) - MARKER_WIDTH // 2))
     marker_end = marker_x + MARKER_WIDTH - 1
-    draw.rectangle([marker_x, y, marker_end, y + BAR_HEIGHT - 1], fill=fg)
+    draw.rectangle([marker_x, y, marker_end, y + BAR_HEIGHT - 1], fill=WHITE)
 
 
-def create_status_image(text: str, light_taskbar: bool = False) -> Image.Image:
-    """Create monochrome centered-text icon for error/status states."""
-    fg_dim = (ICON_DARK if light_taskbar else ICON_LIGHT)['fg_dim']
+def create_status_image(text: str) -> Image.Image:
+    """Draw a white status glyph."""
 
     S = 64
     img = Image.new('RGBA', (S, S), TRANSPARENT)
@@ -224,6 +237,6 @@ def create_status_image(text: str, light_taskbar: bool = False) -> Image.Image:
     font = load_font(46)
     bbox = draw.textbbox((0, 0), text, font=font)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    draw.text(((S - tw) / 2 - bbox[0], (S - th) / 2 - bbox[1]), text, fill=fg_dim, font=font)
+    draw.text(((S - tw) / 2 - bbox[0], (S - th) / 2 - bbox[1]), text, fill=WHITE, font=font)
 
     return img

@@ -9,9 +9,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import threading
-import time
 
-from .i18n import T
+from .cli_monitor import quota_bar
 
 
 def executable() -> str:
@@ -74,37 +73,12 @@ def entries(limits: dict) -> list[dict]:
         minutes = window.get('windowDurationMins')
         if minutes not in (300, 10080):
             continue
-        label = '5 hours' if minutes == 300 else '1 week'
-        sections = 5 if minutes == 300 else 7
         reset = window.get('resetsAt')
         iso = datetime.fromtimestamp(reset, timezone.utc).isoformat() if reset else ''
-        bars.append(dict(key='five_hour' if minutes == 300 else 'seven_day', label=label, pct_text=f'{pct:.0f}%',
-                         fill_pct=max(0, min(1, pct / 100)), warn=pct >= 100,
-                         reset_at=iso, reset_text='', marker_rel=None,
-                         dividers=[i / sections for i in range(1, sections)]))
+        bars.append(quota_bar(minutes, pct, iso))
     return sorted(bars, key=lambda bar: bar["key"])
 
 
-class CodexMonitor:
-    def __init__(self):
-        self.snapshot = dict(bars=[], message=T['status_refreshing'])
-        self.wake = threading.Event()
-        self.updated = 0.0
-
-    def poll(self, app):
-        while app.running:
-            self.wake.clear()
-            bars = []
-            try:
-                exe = executable()
-                if exe:
-                    limits = read_limits(exe)
-                    bars = entries(limits)
-            except (OSError, ValueError, TypeError, AttributeError, OverflowError, subprocess.SubprocessError):
-                pass
-            self.updated = time.monotonic()
-            self.snapshot = dict(bars=bars, updated=time.time() if bars else None,
-                                 message='' if bars else 'Could not load Codex limits. Check your sign-in.')
-            if app.running:
-                app.update_tooltip()
-            self.wake.wait(300 if bars else 90)
+def read_bars() -> list[dict]:
+    exe = executable()
+    return entries(read_limits(exe)) if exe else []
