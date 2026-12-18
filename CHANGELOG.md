@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Usage Monitor for AI
 
+- Disable Antigravity CLI update checks only during Gemini quota queries.
+- Open this repository from the tray menu's Project item.
 - Drag provider headings to reorder the panel. The first provider controls the tray icon across restarts.
 - Collapse individual services, reset times and refresh details to save space.
 - Show white numbers and time markers with provider-colored bars in the tray.
