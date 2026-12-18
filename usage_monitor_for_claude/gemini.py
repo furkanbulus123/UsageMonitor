@@ -36,7 +36,8 @@ def read_bars() -> list[dict]:
         return []
     result = subprocess.run(
         [exe, 'usage', '--json'], cwd=Path.home(), stdin=subprocess.DEVNULL,
-        env={**os.environ, 'AGY_CLI_DISABLE_AUTO_UPDATE': '1'},
+        # AGY checks for the literal "true". Its updater opens a separate console.
+        env={**os.environ, 'AGY_CLI_DISABLE_AUTO_UPDATE': 'true'},
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding='utf-8',
         timeout=20, check=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
     )
