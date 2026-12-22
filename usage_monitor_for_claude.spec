@@ -14,6 +14,9 @@ a = Analysis(
         ('LICENSE', '.'),
         ('locale/*.json', 'locale'),
         ('usage_monitor_for_claude/notification_logo.ico', 'usage_monitor_for_claude'),
+        ('usage_monitor_for_claude/log_page/log.html', 'usage_monitor_for_claude/log_page'),
+        ('usage_monitor_for_claude/log_page/log.css', 'usage_monitor_for_claude/log_page'),
+        ('usage_monitor_for_claude/log_page/log.js', 'usage_monitor_for_claude/log_page'),
         ('usage_monitor_for_claude/popup/popup.html', 'usage_monitor_for_claude/popup'),
         ('usage_monitor_for_claude/popup/popup.css', 'usage_monitor_for_claude/popup'),
         ('usage_monitor_for_claude/popup/popup.js', 'usage_monitor_for_claude/popup'),
@@ -53,7 +56,6 @@ a = Analysis(
         'asyncio', 'concurrent',
         'multiprocessing',
         'xml', 'tomllib',
-        'sqlite3',
     ],
     noarchive=False,
 )
