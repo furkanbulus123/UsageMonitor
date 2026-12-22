@@ -348,3 +348,6 @@ footer.collapsed.visible { gap: 3px; justify-content: flex-start; }
 body > footer.collapsed.visible { padding-top: 3px; margin-top: -6px; margin-bottom: -8px; }
 footer.collapsed .quota-toggle { margin-left: 0; }
 footer.collapsed #refreshBtn { font-size: 16px; width: 22px; }
+#logBtn { flex: 0 0 auto; border: 0; border-radius: 4px; padding: 1px 8px; background: var(--bar-bg); color: var(--fg); font: inherit; cursor: pointer; }
+#logBtn:hover { color: var(--fg-heading); }
+#logBtn:disabled { cursor: default; opacity: 0.6; }
