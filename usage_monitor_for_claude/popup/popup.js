@@ -130,6 +130,7 @@ function init(config) {
     document.getElementById('headingExtraUsage').textContent = 'Claude · Extra usage';
     document.getElementById('closeBtn').addEventListener('click', () => pywebview.api.close());
     setupRefreshButton();
+    setupLogButton();
     setupPinButton();
     setupPinnedDrag();
     setupProviderDrag();
@@ -174,6 +175,25 @@ function setupRefreshButton() {
         }
     });
     renderRefreshButton();
+}
+
+/** Reading new session files can take a few seconds, so the button waits visibly. */
+function setupLogButton() {
+    const logBtn = document.getElementById('logBtn');
+    const title = logBtn.title;
+    logBtn.addEventListener('click', async () => {
+        logBtn.disabled = true;
+        logBtn.textContent = 'Log…';
+        let opened = false;
+        try {
+            opened = await pywebview.api.open_log();
+        } catch (_error) {
+            // Reported through the title below.
+        }
+        logBtn.disabled = false;
+        logBtn.textContent = opened ? 'Log' : 'Log !';
+        logBtn.title = opened ? title : 'Could not open the usage log. Click to try again.';
+    });
 }
 
 /** Return the localized reason a manual refresh must wait. */
