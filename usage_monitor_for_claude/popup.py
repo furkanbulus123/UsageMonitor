@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
 import time
 import webbrowser
@@ -35,6 +36,7 @@ from .platforms.popup import FRESH_HOST_ON_OPEN, OPEN_TIMEOUT, REUSE_WINDOW, WIN
 from .settings import (
     BAR_BG, BAR_DIVIDER, BAR_FG, BAR_FG_WARN, BAR_MARKER, BG, COMPACT_HIDE, FG, FG_DIM, FG_HEADING, FG_LINK, FORECAST_CHART, ICON_FIELDS, POPUP_FIELDS,
 )
+from .usage_log import open_log
 
 _POPUP_DOCUMENT = Path(__file__).parent / 'popup' / 'popup.html'
 _PLAN_DETAIL_KEYS = ('organization_type', 'rate_limit_tier')
@@ -291,6 +293,15 @@ class _PopupApi:
         """Request a refresh; the update loop supplies the resulting snapshot."""
         if (popup := self._popup) is not None:
             popup.app.refresh_now()
+
+    def open_log(self) -> bool:
+        """Update the usage log and open it in the browser."""
+        try:
+            open_log()
+        except (OSError, sqlite3.Error, webbrowser.Error):
+            log.exception('Could not open the usage log')
+            return False
+        return True
 
     def set_provider_order(self, order: list[str]) -> bool:
         popup = self._popup
