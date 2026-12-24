@@ -54,7 +54,11 @@ APPLICATION_NAME = 'Usage Monitor for Claude'
 # Session-bus endpoints. GNOME's Mutter reports idle time even on Wayland,
 # where no X11 equivalent of GetLastInputInfo exists.
 _IDLE_SERVICE = ('org.gnome.Mutter.IdleMonitor', '/org/gnome/Mutter/IdleMonitor/Core')
-_SCREENSAVER_SERVICE = ('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver')
+# GNOME and KDE each answer on their own name; the first that replies wins.
+_SCREENSAVER_SERVICES = (
+    ('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver'),
+    ('org.freedesktop.ScreenSaver', '/org/freedesktop/ScreenSaver'),
+)
 
 _PORTAL_SERVICE = ('org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop')
 _APPEARANCE_NAMESPACE = 'org.freedesktop.appearance'
@@ -73,8 +77,12 @@ _STATUS_NOTIFIER_INTERFACE = 'org.kde.StatusNotifierItem'
 _THEME_POLL_SECONDS = 5.0
 
 # Font families shipped by every mainstream desktop; the first match wins.
-_FONT_DIRECTORIES = ('/usr/share/fonts/truetype/dejavu', '/usr/share/fonts/truetype/ubuntu')
-_TEXT_FONTS = ('DejaVuSans-Bold.ttf', 'Ubuntu-B.ttf')
+_FONT_DIRECTORIES = (
+    '/usr/share/fonts/truetype/dejavu', '/usr/share/fonts/truetype/ubuntu',  # Debian, Ubuntu
+    '/usr/share/fonts/dejavu-sans-fonts', '/usr/share/fonts/google-noto',  # Fedora
+    '/usr/share/fonts/TTF', '/usr/share/fonts/noto',  # Arch
+)
+_TEXT_FONTS = ('DejaVuSans-Bold.ttf', 'Ubuntu-B.ttf', 'NotoSans-Bold.ttf')
 _SYMBOL_FONTS = ('DejaVuSans.ttf', 'NotoSansSymbols2-Regular.ttf')
 
 # Cached proxies; a failed lookup is retried, an unavailable ``gi`` is not.
@@ -211,15 +219,20 @@ def is_workstation_locked() -> bool:
     An unreachable screensaver service reports False - treating an unknown
     state as "locked" would suppress notifications indefinitely.
     """
-    return bool(_call_session_method(_SCREENSAVER_SERVICE, 'GetActive'))
+    for service in _SCREENSAVER_SERVICES:
+        active = _call_session_method(service, 'GetActive')
+        if active is not None:
+            return bool(active)
+
+    return False
 
 
 def is_screensaver_running() -> bool:
     """Return False - a running screensaver is already reported as locked.
 
-    ``org.gnome.ScreenSaver.GetActive`` is True as soon as the screen is
-    blanked, whether or not unlocking asks for a password, so
-    :func:`is_workstation_locked` covers this state on its own.
+    ``GetActive`` is True as soon as the screen is blanked, whether or not
+    unlocking asks for a password, so :func:`is_workstation_locked` covers
+    this state on its own.
     """
     return False
 
@@ -476,6 +489,32 @@ def prepare_gui_environment() -> None:
     native backend can still be tried on purpose.
     """
     os.environ.setdefault('GDK_BACKEND', 'x11')
+    # pywebview prefers Qt on KDE, but the popup host drives a GTK window.
+    os.environ['PYWEBVIEW_GUI'] = 'gtk'
+    _register_file_transfer_portal()
+
+
+def _register_file_transfer_portal() -> None:
+    """Make GTK's one-time file transfer portal lookup before the tray exists.
+
+    GTK does this synchronously when the first WebKit view is created, and
+    PyGObject holds the GIL during that construction.  The Python filter from
+    :func:`install_tray_activate_handler` then cannot run on the D-Bus worker
+    thread, so the reply never arrives and startup hangs for the full 25 s
+    D-Bus timeout.  The call below releases the GIL and settles it up front.
+    """
+    gi = _import_gi()
+    if gi is None:
+        return
+
+    try:
+        gi.require_version('Gtk', '3.0')
+        from gi.repository import Gtk
+    except (ImportError, ValueError):
+        return
+
+    if Gtk.init_check()[0]:
+        Gtk.TargetList.new([]).add_uri_targets(0)
 
 
 def is_autostart_enabled() -> bool:
@@ -494,8 +533,29 @@ def set_autostart(enable: bool) -> None:
     path.write_text(_autostart_entry(), encoding='utf-8')
 
 
+def _initialize_autostart() -> None:
+    """Enable startup once for the default profile, then respect user changes."""
+    if not is_default_config_dir():
+        return
+
+    marker = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local' / 'state') / AUTOSTART_BASE_NAME / 'startup-initialized'
+    if marker.exists():
+        return
+
+    try:
+        # The marker comes first: without it, a later start would override the user's choice.
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        if not is_autostart_enabled():
+            set_autostart(True)
+    except OSError:
+        pass
+
+
 def sync_autostart_path() -> None:
-    """Rewrite the autostart entry if the executable has been moved."""
+    """Enable startup on the first run and keep the entry's paths current."""
+    _initialize_autostart()
+
     path = _autostart_file()
     try:
         stored = path.read_text(encoding='utf-8')
@@ -629,12 +689,22 @@ def _appindicator_version() -> str:
     Without it no icon appears at all, which is the single most common
     reason for a "nothing happens" report on Linux.
     """
-    def load() -> Any:
+    def load_canonical() -> Any:
+        from gi.repository import AppIndicator3
+
+        return AppIndicator3
+
+    def load_ayatana() -> Any:
         from gi.repository import AyatanaAppIndicator3
 
         return AyatanaAppIndicator3
 
-    return _toolkit_version('AyatanaAppIndicator3', '0.1', load)
+    # Same order as pystray, which uses whichever of the two is installed.
+    version = _toolkit_version('AppIndicator3', '0.1', load_canonical)
+    if version != 'not found':
+        return version
+
+    return _toolkit_version('AyatanaAppIndicator3', '0.1', load_ayatana)
 
 
 def _notify_version() -> str:

@@ -15,7 +15,8 @@ from .cli_monitor import quota_bar
 
 def executable() -> str:
     if os.name != 'nt':
-        return shutil.which('codex') or ''
+        # A desktop session's PATH can lack the per-user directory.
+        return shutil.which('codex') or shutil.which('codex', path=Path.home() / '.local/bin') or ''
     native = shutil.which('codex.exe', path=os.environ.get('PATH', ''))
     if native:
         return native

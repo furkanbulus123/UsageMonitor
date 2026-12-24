@@ -32,6 +32,8 @@ def read_bars() -> list[dict]:
     exe = shutil.which('agy.exe' if os.name == 'nt' else 'agy')
     if not exe and os.name == 'nt' and os.getenv('LOCALAPPDATA'):
         exe = str(Path(os.environ['LOCALAPPDATA']) / 'agy/bin/agy.exe')
+    if not exe and os.name != 'nt':
+        exe = shutil.which('agy', path=Path.home() / '.local/bin')
     if not exe:
         return []
     result = subprocess.run(

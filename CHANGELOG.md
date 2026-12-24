@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Usage Monitor for AI
 
+- Added `install-linux.sh`, which sets up the app, its command and its menu entry on Linux.
+- Start automatically on Linux login after the first run, as on Windows.
+- Fixed a 25-second freeze at startup on Linux.
+- Detect the KDE lock screen, and use Fedora and Arch fonts for the tray icon.
 - Added a Log button that opens a local page with Claude and Codex token use by day, hour and model.
 - Pass the literal `true` to Antigravity CLI during Gemini quota queries to prevent the updater from flashing a console on Windows.
 - Open this repository from the tray menu's Project item.
