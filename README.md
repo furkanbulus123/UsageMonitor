@@ -19,19 +19,14 @@ For a standalone app, run `python build.py` and open `dist/UsageMonitorForAI.exe
 
 ## Run it on Linux
 
-Install the system packages first. On Fedora:
+Tested on Fedora 45 with KDE Plasma.
 
 ```sh
 sudo dnf install python3-gobject libappindicator-gtk3 webkit2gtk4.1
-```
-
-Then run this from the project folder. It creates `.venv`, the `usage-monitor-for-claude` command and an application menu entry.
-
-```sh
 ./install-linux.sh
 ```
 
-Left-click the tray icon for the panel and right-click for the menu. The app starts at login after its first run; turn that off in the menu.
+Left-click the icon for the panel. Right-click for the menu. It starts at login; you can turn that off in the menu.
 
 ---
 
