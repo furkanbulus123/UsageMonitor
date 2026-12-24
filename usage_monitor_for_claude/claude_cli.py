@@ -31,7 +31,7 @@ def _discover_cli_path() -> Path:
        has added ``.PS1`` to PATHEXT), substitute the sibling ``.cmd`` or
        ``.exe``; subprocess cannot directly execute PowerShell scripts.
     3. Fall back to the standard npm location at ``%APPDATA%\\npm``.
-    4. Last resort: return the native Windows installer path so callers'
+    4. Last resort: return the native installer path so callers'
        ``is_file()`` checks fail gracefully and produce sensible logs.
     """
     found = shutil.which('claude')
@@ -51,7 +51,7 @@ def _discover_cli_path() -> Path:
             if candidate.is_file():
                 return candidate
 
-    return Path.home() / '.local' / 'bin' / 'claude.exe'
+    return Path.home() / '.local' / 'bin' / ('claude.exe' if os.name == 'nt' else 'claude')
 
 
 # Resolved at import time. The CLI path doesn't move during runtime.

@@ -3,4 +3,4 @@ Pillow
 requests
 truststore
 pywebview
-pyinstaller
+pyinstaller; sys_platform == 'win32'
