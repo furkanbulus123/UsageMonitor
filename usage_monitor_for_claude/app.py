@@ -171,7 +171,7 @@ class UsageMonitorForClaude:
 
         self.icon = pystray.Icon(
             'usage_monitor',
-            icon=create_status_image('G' if self.provider_order[0] == 'gemini' else 'C'),
+            icon=create_status_image('G' if self.provider_order[0] == 'gemini' else 'C', self._light_taskbar),
             title=self._tooltip_prefix + T['loading'],
             menu=pystray.Menu(
                 pystray.MenuItem(T['menu_show'], self.on_show_popup, default=True),
@@ -465,9 +465,9 @@ class UsageMonitorForClaude:
                     single_bar=len(bars) == 1, idle_label='G' if selected == 'gemini' else 'C', provider=selected,
                 )
             else:
-                self.icon.icon = create_status_image('G' if selected == 'gemini' else 'C')
+                self.icon.icon = create_status_image('G' if selected == 'gemini' else 'C', self._light_taskbar)
         elif 'error' in data:
-            self.icon.icon = create_status_image('C!' if data.get('auth_error') else '!')
+            self.icon.icon = create_status_image('C!' if data.get('auth_error') else '!', self._light_taskbar)
         else:
             (top_field, top_mode), (bottom_field, bottom_mode) = resolve_icon_fields(ICON_FIELDS, POPUP_FIELDS, data)
             # isinstance instead of truthiness: a configured field may point at

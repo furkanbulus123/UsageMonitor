@@ -16,7 +16,6 @@ from .settings import ICON_DARK, ICON_LIGHT, ICON_STYLE
 __all__ = ['create_icon_image', 'create_status_image']
 
 TRANSPARENT = (0, 0, 0, 0)
-WHITE = (255, 255, 255, 255)
 PROVIDER_COLORS = {
     'claude': (217, 119, 87, 255),
     'codex': (59, 130, 246, 255),
@@ -82,9 +81,9 @@ def create_icon_image(
         Same for the lower quota.
     """
     colors = ICON_DARK if light_taskbar else ICON_LIGHT
-    fg = WHITE
+    fg = colors['fg']
     bar_color = PROVIDER_COLORS[provider]
-    fg_half = (*WHITE[:3], colors['fg_half'][3] if len(colors['fg_half']) == 4 else 80)
+    fg_half = colors['fg_half']
     fg_warn = colors['fg_warn'] if provider == 'claude' else bar_color
 
     S = ICON_SIZE
@@ -142,9 +141,9 @@ def create_icon_image(
     bar2_y = S - BAR_HEIGHT
     bar1_y = bar2_y - BAR_GAP - BAR_HEIGHT
 
-    _draw_usage_bar(draw, bar2_y if single_bar else bar1_y, pct_top, mode_top, time_pct_top, bar_color, fg_half, fg_warn)
+    _draw_usage_bar(draw, bar2_y if single_bar else bar1_y, pct_top, mode_top, time_pct_top, bar_color, fg_half, fg_warn, fg)
     if not single_bar:
-        _draw_usage_bar(draw, bar2_y, pct_bottom, mode_bottom, time_pct_bottom, bar_color, fg_half, fg_warn)
+        _draw_usage_bar(draw, bar2_y, pct_bottom, mode_bottom, time_pct_bottom, bar_color, fg_half, fg_warn, fg)
 
     return img
 
@@ -187,11 +186,11 @@ def _draw_number_row(draw: ImageDraw.ImageDraw, row_top: int, pct: float, blocks
     _draw_centered_text(draw, text, font, stroke_width, fg, row_top, NUMBER_ROW_HEIGHT)
 
 
-def _draw_usage_bar(draw: ImageDraw.ImageDraw, y: int, pct: float, mode: str, time_pct: float | None, fg: tuple, fg_half: tuple, fg_warn: tuple) -> None:
+def _draw_usage_bar(draw: ImageDraw.ImageDraw, y: int, pct: float, mode: str, time_pct: float | None, fg: tuple, fg_half: tuple, fg_warn: tuple, marker: tuple) -> None:
     """Draw one full-width usage bar at vertical offset *y*.
 
     In ``utilization`` mode the bar fills linearly with *pct* and shows a
-    white marker at the *time_pct* position. Only Claude uses a separate
+    *marker*-colored line at the *time_pct* position. Only Claude uses a separate
     warning color when ahead of pace. In ``overage`` mode the bar fills
     as *pct* exceeds *time_pct* and no marker is drawn - elapsed time is
     already encoded in the fill.
@@ -225,11 +224,11 @@ def _draw_usage_bar(draw: ImageDraw.ImageDraw, y: int, pct: float, mode: str, ti
 
     marker_x = min(ICON_SIZE - MARKER_WIDTH, max(0, round(ICON_SIZE * time_pct / 100) - MARKER_WIDTH // 2))
     marker_end = marker_x + MARKER_WIDTH - 1
-    draw.rectangle([marker_x, y, marker_end, y + BAR_HEIGHT - 1], fill=WHITE)
+    draw.rectangle([marker_x, y, marker_end, y + BAR_HEIGHT - 1], fill=marker)
 
 
-def create_status_image(text: str) -> Image.Image:
-    """Draw a white status glyph."""
+def create_status_image(text: str, light_taskbar: bool = False) -> Image.Image:
+    """Draw a status glyph in the foreground color for the taskbar theme."""
 
     S = 64
     img = Image.new('RGBA', (S, S), TRANSPARENT)
@@ -237,6 +236,6 @@ def create_status_image(text: str) -> Image.Image:
     font = load_font(46)
     bbox = draw.textbbox((0, 0), text, font=font)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    draw.text(((S - tw) / 2 - bbox[0], (S - th) / 2 - bbox[1]), text, fill=WHITE, font=font)
+    draw.text(((S - tw) / 2 - bbox[0], (S - th) / 2 - bbox[1]), text, fill=(ICON_DARK if light_taskbar else ICON_LIGHT)['fg'], font=font)
 
     return img
